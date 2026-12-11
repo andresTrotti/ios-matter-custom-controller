@@ -14,10 +14,10 @@ class MyRootKeypair: NSObject, MTRKeypair {
         
         // 1. Load from App Group or generate new raw bytes
         if let savedKey = defaults.data(forKey: keyName) {
-                print("✅ MyRootKeypair: Successfully loaded existing root key from App Group!")
+                print("MyRootKeypair: Successfully loaded existing root key from App Group!")
                 rawKeyData = savedKey
             } else {
-                print("⚠️ MyRootKeypair: No existing root key found in App Group. Generating a new one...")
+                print("MyRootKeypair: No existing root key found in App Group. Generating a new one...")
                 let newKey = P256.Signing.PrivateKey()
                 rawKeyData = newKey.x963Representation
                 defaults.set(rawKeyData, forKey: keyName)

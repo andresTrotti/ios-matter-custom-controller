@@ -117,7 +117,7 @@ class RequestHandler: MatterAddDeviceExtensionRequestHandler, MTRDeviceControlle
                 defaults.set(actualNodeID, forKey: "savedNodeID")
             }
 
-            // 2. ⚡️ TRY READING ALL 3 SENSORS IN PARALLEL
+            // 2. TRY READING ALL 3 SENSORS IN PARALLEL
             let device = MTRBaseDevice(nodeID: actualNodeID, controller: controller)
             
             // Create a DispatchGroup to wait for all 3 sensors to respond
@@ -128,9 +128,9 @@ class RequestHandler: MatterAddDeviceExtensionRequestHandler, MTRDeviceControlle
             readGroup.enter()
             occCluster?.readAttributeOccupancy { value, readError in
                 if let readError = readError {
-                    print("⚠️ Occupancy read failed: \(readError.localizedDescription)")
+                    print("Occupancy read failed: \(readError.localizedDescription)")
                 } else if let occValue = value {
-                    print("🚶‍♂️ Occupancy read: \(occValue) (1=Detected, 0=Free)")
+                    print("Occupancy read: \(occValue) (1=Detected, 0=Free)")
                 }
                 readGroup.leave()
             }
@@ -140,9 +140,9 @@ class RequestHandler: MatterAddDeviceExtensionRequestHandler, MTRDeviceControlle
             readGroup.enter()
             tempCluster?.readAttributeMeasuredValue { value, readError in
                 if let readError = readError {
-                    print("⚠️ Temperature read failed: \(readError.localizedDescription)")
+                    print("Temperature read failed: \(readError.localizedDescription)")
                 } else if let tempValue = value {
-                    print("🌡️ Temperature read: \(tempValue) (\(Double(truncating: tempValue) / 100.0) °C)")
+                    print("Temperature read: \(tempValue) (\(Double(truncating: tempValue) / 100.0) °C)")
                 }
                 readGroup.leave()
             }
@@ -152,9 +152,9 @@ class RequestHandler: MatterAddDeviceExtensionRequestHandler, MTRDeviceControlle
             readGroup.enter()
             humCluster?.readAttributeMeasuredValue { value, readError in
                 if let readError = readError {
-                    print("⚠️ Humidity read failed: \(readError.localizedDescription)")
+                    print("Humidity read failed: \(readError.localizedDescription)")
                 } else if let humValue = value {
-                    print("💧 Humidity read: \(humValue) (\(Double(truncating: humValue) / 100.0) %)")
+                    print("Humidity read: \(humValue) (\(Double(truncating: humValue) / 100.0) %)")
                 }
                 readGroup.leave()
             }

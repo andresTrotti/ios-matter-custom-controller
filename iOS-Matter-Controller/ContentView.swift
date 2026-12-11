@@ -24,6 +24,8 @@ class ContentViewState {
     var temperatureValue: String = "-- °C"
     var humidityValue: String = "-- %"
     
+    var isLedOn: Bool = false
+    
     static let shared = ContentViewState()
     
     private var cachedController: MTRDeviceController?
@@ -140,10 +142,10 @@ class ContentViewState {
             let controller = try createOrLoadController()
 
             guard let nodeID = getSavedNodeID() else {
-                print("❌ No saved node ID found in App Group")
+                print("No saved node ID found in App Group")
                 return
             }
-            print("✅ Saved node ID: \(nodeID)")
+            print("Saved node ID: \(nodeID)")
 
             let device = MTRBaseDevice(nodeID: NSNumber(value: nodeID), controller: controller)
             let readGroup = DispatchGroup()
@@ -153,9 +155,9 @@ class ContentViewState {
             readGroup.enter()
             occCluster?.readAttributeOccupancy { value, readError in
                 if let readError = readError {
-                    print("⚠️ Failed to read Occupancy: \(readError.localizedDescription)")
+                    print("Failed to read Occupancy: \(readError.localizedDescription)")
                 } else if let occValue = value {
-                    print("🚶‍♂️ Occupancy read: \(occValue) (1=Working, 0=Free)")
+                    print("Occupancy read: \(occValue) (1=Working, 0=Free)")
                     self.occupancyValue = occValue.intValue == 1 ? "Working" : "Free"
                 }
                 readGroup.leave()
@@ -166,10 +168,10 @@ class ContentViewState {
             readGroup.enter()
             tempCluster?.readAttributeMeasuredValue { value, readError in
                 if let readError = readError {
-                    print("⚠️ Failed to read Temperature: \(readError.localizedDescription)")
+                    print("Failed to read Temperature: \(readError.localizedDescription)")
                 } else if let tempValue = value {
                     let calcTemp = Double(truncating: tempValue) / 100.0
-                    print("🌡️ Temperature read: \(tempValue) (\(calcTemp) °C)")
+                    print("Temperature read: \(tempValue) (\(calcTemp) °C)")
                     self.temperatureValue = String(format: "%.2f °C", calcTemp)
                 }
                 readGroup.leave()
@@ -180,22 +182,107 @@ class ContentViewState {
             readGroup.enter()
             humCluster?.readAttributeMeasuredValue { value, readError in
                 if let readError = readError {
-                    print("⚠️ Failed to read Humidity: \(readError.localizedDescription)")
+                    print("Failed to read Humidity: \(readError.localizedDescription)")
                 } else if let humValue = value {
                     let calcHum = Double(truncating: humValue) / 100.0
-                    print("💧 Humidity read: \(humValue) (\(calcHum) %)")
+                    print("Humidity read: \(humValue) (\(calcHum) %)")
                     self.humidityValue = String(format: "%.1f %%", calcHum)
                 }
                 readGroup.leave()
             }
 
             readGroup.notify(queue: .main) {
-                print("✅ Sensor query completed.")
+                print("Sensor query completed.")
             }
             
         } catch {
             print("Failed to read sensors: \(error)")
         }
+    }
+    
+
+    /// Sends an On/Off/Toggle command to Endpoint 5 (On/Off Light)
+    func toggleBoardLED() {
+        do {
+            let controller = try createOrLoadController()
+            guard let nodeID = getSavedNodeID() else {
+                print("No saved node ID found")
+                return
+            }
+
+            let device = MTRBaseDevice(nodeID: NSNumber(value: nodeID), controller: controller)
+            
+            // Target Endpoint 5 (On/Off Light)
+            guard let onOffCluster = MTRBaseClusterOnOff(
+                device: device,
+                endpointID: NSNumber(value: 5),
+                queue: DispatchQueue.main
+            ) else {
+                print("Failed to initialize OnOff cluster for Endpoint 5")
+                return
+            }
+
+            // Send standard Matter Toggle command
+            onOffCluster.toggle { [weak self] error in
+                if let error = error {
+                    print("Toggle LED failed: \(error.localizedDescription)")
+                } else {
+                    print("Board LED toggled successfully on Endpoint 5")
+                    self?.isLedOn.toggle()
+                }
+            }
+        } catch {
+            print("Failed to control light: \(error)")
+        }
+    }
+}
+
+// Interactive Sensor Card component
+struct ToggleSensorCard: View {
+    var icon: String
+    var iconColor: Color
+    var value: String
+    var label: String
+    var isOn: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading) {
+                HStack {
+                    Circle()
+                        .fill((isOn ? iconColor : Color.gray).opacity(0.15))
+                        .frame(width: 48, height: 48)
+                        .overlay(
+                            Image(systemName: icon)
+                                .foregroundColor(isOn ? iconColor : Color.gray)
+                                .font(.system(size: 20, weight: .medium))
+                        )
+                    Spacer()
+                    Image(systemName: isOn ? "lightbulb.fill" : "lightbulb")
+                        .foregroundColor(isOn ? .yellow : .gray)
+                        .font(.system(size: 18))
+                }
+
+                Spacer()
+
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(value)
+                        .font(.system(size: 24, weight: .bold))
+                        .foregroundColor(.primary)
+                    Text(label)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(20)
+            .frame(height: 160)
+            .background(Color(uiColor: .secondarySystemGroupedBackground))
+            .cornerRadius(24)
+            .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 4)
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -262,22 +349,11 @@ struct ContentView: View {
                 // Header
                 HStack {
                     Text("Krasamo: Custom matter controller")
-                        .font(.system(size: 22, weight: .heavy, design: .rounded))
+                        .font(.system(size: 36, weight: .heavy, design: .rounded))
                         .foregroundColor(.primary)
-                        .lineLimit(1)
+                        .lineLimit(2)
                         .minimumScaleFactor(0.7)
                     Spacer()
-                    Button(action: {
-                        Task { await state.startMatterParing() }
-                    }) {
-                        Image(systemName: "line.3.horizontal")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(.primary)
-                            .padding(14)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground))
-                            .cornerRadius(14)
-                            .shadow(color: Color.black.opacity(0.03), radius: 5)
-                    }
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 10)
@@ -345,31 +421,48 @@ struct ContentView: View {
                     .padding(.horizontal, 24)
                 }
                 
-                // Selection Bar Placeholder
-                HStack {
-                    Text("Multisensor")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Image(systemName: "chevron.down")
-                        .foregroundColor(.secondary)
-                        .padding(.trailing, 16)
-                    Button(action: {}) {
-                        Image(systemName: "plus")
-                            .foregroundColor(.secondary)
-                            .padding(12)
-                            .background(Color(uiColor: .secondarySystemGroupedBackground))
-                            .cornerRadius(12)
-                            .shadow(color: Color.black.opacity(0.02), radius: 5)
-                    }
-                }
-                .padding(.horizontal, 24)
+             
                 
                 // Sensor Grid
                 LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 20) {
                     SensorCard(icon: "thermometer", iconColor: Color.indigo, value: state.temperatureValue, label: "Temperature")
                     SensorCard(icon: "drop.fill", iconColor: Color.blue, value: state.humidityValue, label: "Moisture")
-                    SensorCard(icon: "person.fill", iconColor: Color.teal, value: state.occupancyValue, label: "Occupancy")
+                    // Add inside your Sensor Grid in ContentView
+                    Button(action: {
+                        state.toggleBoardLED()
+                    }) {
+                        VStack(alignment: .leading) {
+                            HStack {
+                                Circle()
+                                    .fill((state.isLedOn ? Color.yellow : Color.gray).opacity(0.15))
+                                    .frame(width: 48, height: 48)
+                                    .overlay(
+                                        Image(systemName: state.isLedOn ? "lightbulb.fill" : "lightbulb")
+                                            .foregroundColor(state.isLedOn ? .yellow : .gray)
+                                            .font(.system(size: 20, weight: .medium))
+                                    )
+                                Spacer()
+                            }
+
+                            Spacer()
+
+                            VStack(alignment: .trailing, spacing: 4) {
+                                Text(state.isLedOn ? "ON" : "OFF")
+                                    .font(.system(size: 24, weight: .bold))
+                                    .foregroundColor(.primary)
+                                Text("Board LED")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundColor(.secondary)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .padding(20)
+                        .frame(height: 160)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground))
+                        .cornerRadius(24)
+                        .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 4)
+                    }
+                    .buttonStyle(.plain)
                     SensorCard(icon: "network", iconColor: brandBlue, value: state.deviceAvailable ? "Online" : "Ready", label: "Status")
                 }
                 .padding(.horizontal, 24)
